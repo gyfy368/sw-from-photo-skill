@@ -1,0 +1,88 @@
+{
+  "output_part": "D:/sw_example/成品/example_bracket.SLDPRT",
+  "export_dir": "D:/sw_example/成品",
+  "view_prefix": "example_",
+  "views": [
+    "*前视",
+    "*上视",
+    "*左视",
+    "*等轴测"
+  ],
+  "view_names": [
+    "主视图.png",
+    "俯视图.png",
+    "左视图.png",
+    "轴测图.png"
+  ],
+  "ops": [
+    {
+      "op": "extrude",
+      "label": "底板(60x40x8)",
+      "plane": "Top",
+      "from": 0,
+      "to": 8,
+      "shape": "rect",
+      "u1": -30,
+      "v1": -20,
+      "u2": 30,
+      "v2": 20
+    },
+    {
+      "op": "extrude",
+      "label": "立板(30宽x8厚x32高)",
+      "plane": "Front",
+      "from": -20,
+      "to": -12,
+      "shape": "rect",
+      "u1": -15,
+      "v1": 8,
+      "u2": 15,
+      "v2": 40
+    },
+    {
+      "op": "extrude",
+      "label": "右侧三角肋板(与立板重叠3mm保证合并)",
+      "plane": "Right",
+      "from": 14,
+      "to": 22,
+      "shape": "polygon",
+      "points": [
+        [
+          8,
+          -16
+        ],
+        [
+          8,
+          4
+        ],
+        [
+          26,
+          -16
+        ]
+      ]
+    },
+    {
+      "op": "cut",
+      "label": "立板圆孔φ10",
+      "plane": "Front",
+      "mode": "through_both",
+      "shape": "circle",
+      "u": 0,
+      "v": 26,
+      "r": 5
+    },
+    {
+      "op": "cut",
+      "label": "底板前部开口槽(宽12深5盲槽)",
+      "plane": "Top",
+      "mode": "range",
+      "from": 3,
+      "to": 8,
+      "shape": "rect",
+      "u1": -6,
+      "v1": 4,
+      "u2": 6,
+      "v2": 22
+    }
+  ]
+}

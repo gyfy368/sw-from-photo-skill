@@ -1,0 +1,23 @@
+# Compiled binaries & build artifacts
+*.exe
+*.dll
+*.pdb
+obj/
+bin/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# SolidWorks lock files & backups
+~$*
+*.SLDPRT
+*.sldprt
+*.SLDPRT.*
+
+# Test / output folders
+_selftest_out/
+_test/
+example_out/
+草稿/
+成品/
