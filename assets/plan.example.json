@@ -84,5 +84,27 @@
       "u2": 6,
       "v2": 22
     }
+  ],
+  "dim_picks": [
+    {
+      "sketch": 0,
+      "kind": "H",
+      "value": 60
+    },
+    {
+      "sketch": 0,
+      "kind": "V",
+      "value": 40
+    },
+    {
+      "sketch": 1,
+      "kind": "H",
+      "value": 30
+    },
+    {
+      "sketch": 3,
+      "kind": "CIRC",
+      "value": 10
+    }
   ]
 }

@@ -86,16 +86,23 @@ public static class SwBuilder {
     public static void Main(string[] args) {
         if (args.Length < 1) { Console.WriteLine("Usage: SwBuilder.exe plan.json [selftest]"); return; }
         string planPath = args[0];
-        string selfTest = args.Length > 1 ? args[1] : "";
+        bool isSelfTest = false, allowLaunch = false;
+        string explicitSwExe = null;
+        for (int ai = 1; ai < args.Length; ai++) {
+            string a = args[ai] == null ? "" : args[ai].Trim();
+            if (a == "") continue;
+            if (string.Equals(a, "selftest", StringComparison.OrdinalIgnoreCase)) isSelfTest = true;
+            else if (a == "-AllowLaunch" || a == "/AllowLaunch") allowLaunch = true;
+            else if (a.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) explicitSwExe = a;
+        }
+        string selfTest = isSelfTest ? "selftest" : "";
         string outDir = Path.GetDirectoryName(Path.GetFullPath(planPath));
         SwCore.LogFile = Path.Combine(outDir, "sw_run_log.txt");
         try { File.WriteAllText(SwCore.LogFile, "SwBuilder start " + DateTime.Now + "\r\n", new UTF8Encoding(false)); } catch {}
 
         try {
             var root = (Dictionary<string, object>)MiniJson.Parse(File.ReadAllText(planPath, Encoding.UTF8));
-            bool allowLaunch = args.Length > 2 && args[2] == "-AllowLaunch";
-            string swExe = args.Length > 3 ? args[3] : null;
-            SwCore.Connect(allowLaunch, swExe);
+            SwCore.Connect(allowLaunch, explicitSwExe);
 
             if (selfTest == "selftest") {
                 RunSelfTest();
@@ -128,6 +135,7 @@ public static class SwBuilder {
                 }
             } catch (Exception e) { SwCore.Log("Pre-close check note: " + e.Message); }
         }
+        DimShower.ResetInfos();
         SwCore.NewPart();
         if (string.IsNullOrEmpty(outPart)) outPart = Path.ChangeExtension(Path.GetFullPath(planPath), ".SLDPRT");
         string exportDir = MiniJson.S(plan, "export_dir", Path.GetDirectoryName(outPart));
@@ -153,10 +161,11 @@ public static class SwBuilder {
                 DrawShapes(planeKind, coord, op);
                 SwCore.FinishRangeSketch();
 
+                double fromV = MiniJson.N(op, "from", coord);
+                double toV = MiniJson.N(op, "to", coord + 10);
+                DimShower.NoteSketchInfo(planeKind, Math.Min(fromV, toV), Math.Max(fromV, toV));
                 if (type == "extrude") {
-                    double from = MiniJson.N(op, "from", coord);
-                    double to = MiniJson.N(op, "to", coord + 10);
-                    SwCore.ExtrudeRange(planeKind, axis, from, to, label);
+                    SwCore.ExtrudeRange(planeKind, axis, fromV, toV, label);
                 } else {
                     string mode = MiniJson.S(op, "mode", "range").ToLower(); // range | through_both
                     if (mode == "through_both") {
@@ -181,12 +190,36 @@ public static class SwBuilder {
 
         int err = 0, warn = 0;
         SwCore.Doc.Extension.SaveAs(outPart, 0, 1, null, ref err, ref warn);
-        SwCore.Log("Saved part -> " + outPart + " (err=" + err + ")");
+        if (err != 0) throw new Exception("初始保存源文件失败 err=" + err);
+        SwCore.Log("Saved base part -> " + outPart);
 
-        var views = MiniJson.A(plan, "views");
-        if (views.Count == 0) {
-            views.Add("*前视"); views.Add("*上视"); views.Add("*左视"); views.Add("*等轴测");
+        // Close and reopen from disk so DimShower runs on a clean file-backed document (proven persistent recipe)
+        string savedTitle = SwCore.Doc.GetTitle();
+        try { SwCore.App.CloseDoc(savedTitle); } catch {}
+        System.Threading.Thread.Sleep(1500);
+        SwCore.Doc = (IModelDoc2)SwCore.App.OpenDoc6(outPart, 1, 1, "", ref err, ref err);
+        for (int rty = 0; rty < 8 && SwCore.Doc == null; rty++) {
+            System.Threading.Thread.Sleep(1200);
+            SwCore.Doc = (IModelDoc2)SwCore.App.OpenDoc6(outPart, 1, 1, "", ref err, ref err);
         }
+        if (SwCore.Doc == null) throw new Exception("保存后重开源文件失败 err=" + err);
+        SwCore.FMgr = SwCore.Doc.FeatureManager;
+        SwCore.SMgr = SwCore.Doc.SketchManager;
+        SwCore.Doc.EditRebuild3();
+
+        // Add & show curated dimensions on the reopened file, then Save2 BEFORE exporting PNGs
+        try { DimShower.Apply(plan); } catch (Exception ex) { SwCore.Log("DimShower warning: " + ex.Message); }
+        string openView = MiniJson.S(plan, "open_view", "*等轴测");
+        try { SwCore.Doc.ShowNamedView2(openView, -1); } catch {}
+        try { SwCore.Doc.ShowNamedView2("*Isometric", -1); } catch {}
+        SwCore.Doc.ViewZoomtofit2();
+        SwCore.Doc.ClearSelection2(true);
+        SwCore.Doc.Save2(false);
+        SwCore.Log("Dimensions saved.");
+
+        // Export view PNGs LAST (never Save2 after exporting PNGs)
+        var views = MiniJson.A(plan, "views");
+        if (views.Count == 0) { views.Add("*前视"); views.Add("*上视"); views.Add("*左视"); views.Add("*等轴测"); }
         var names = MiniJson.A(plan, "view_names");
         string prefix = MiniJson.S(plan, "view_prefix", "view_");
         string[] fallbackEn = { "*Front", "*Top", "*Left", "*Isometric" };
@@ -200,6 +233,8 @@ public static class SwBuilder {
             SwCore.Doc.Extension.SaveAs(outPng, 0, 1, null, ref err, ref warn);
             SwCore.Log("Exported view " + outPng + " err=" + err);
         }
+        try { SwCore.Doc.ShowNamedView2(openView, -1); } catch {}
+        SwCore.Doc.ViewZoomtofit2();
         SwCore.Log("BUILD SUCCESS. Bodies=" + nb);
     }
 

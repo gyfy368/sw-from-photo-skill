@@ -65,3 +65,30 @@
 ### 坑 13：凸台只共边/共面接触导致 FeatureExtrusion2 返回 NULL
 - 示例：立板 `Z` 范围是 `[-20, -12]`，三角肋板底边也画在 `Z=-12` 往外延伸，二者只在 `Z=-12` 一条直线上相交，拉伸返回 NULL。
 - **规避**：相邻凸台的重叠区往对方内部延伸 1～3mm（拉伸起点 `from` 也往对方内部偏 1mm），靠实体并集合并，外形不会多出东西。
+
+## 4. 尺寸显示层面（自动显示精挑尺寸时必看）
+
+### 坑 14：`ShowFeatureDimensions` 用在拉伸特征上会把起始偏移参数一起显示
+- **现象**：想显示板厚 8，对 Extrusion 调用 `ShowFeatureDimensions` 后，画面冒出 21、45、6、20 等数字——那是用偏移平面草图建模时留下的 `D19` 起始偏移参数，不是零件尺寸。
+- **规避**：`ShowDimensions.cs` **只对草图特征（`ProfileFeature`）**调用 `ShowFeatureDimensions`，然后统一把非精挑清单内的可见尺寸用 `SelectByID2(dim.FullName, "DIMENSION", ...)` + `HideDimension()` 隐藏。
+
+### 坑 15：`AddDimension` 前未关“输入尺寸值”开关 → 弹出模态框卡死整个 COM
+- **现象**：调用 `doc.AddDimension(x,y,0)` 时弹出「修改」数值输入框，程序 120 秒超时不动。
+- **规避**：运行前执行 `app.SetUserPreferenceToggle(10, false)`（`swInputDimValOnCreate`），并同时关掉 `96`、`100`。
+
+### 坑 16：`HideDimension()` 是开关切换（Toggle），不是纯隐藏；`AddDimension` 返回值不是 `IDisplayDimension`
+- **现象**：对一批尺寸反复循环调用 `HideDimension()`，结果隐藏了的又被重新打开；或者把 `AddDimension` 返回值强转为 `IDisplayDimension` 抛 `InvalidCastException`（它返回的是 `IDimension`）。
+- **规避**：先把本次新增的 `DisplayDimension` 指针（`Marshal.GetIUnknownForObject`）收集到 `HashSet` 白名单，最后对**去重后的固定列表遍历一次**：非白名单且当前可见的才隐藏一次，白名单中不可见的才恢复显示。
+
+### 坑 17：低内存警告弹窗与 `OpenDoc6` 非静默返回 null
+- **现象**：内存紧张时 SolidWorks 弹「系统内存极低」警告框阻塞 COM；或 `OpenDoc6(path, 1, 0, ...)` 在 SW 内部残留对话框状态时返回 null（err=0）。
+- **规避**：优先用 `OpenDoc6(path, 1, 1, "", ref err, ref err)`（`options=1` 即 `swOpenDocOptions_Silent`）打开；同时不要让两个同名 `.SLDPRT` 同时在 SolidWorks 里打开（SW 按文件名识别已开文档，同名会串实例或拒绝打开）。
+
+### 坑 18：用 `Extension.SaveAs("xxx.png")` 导出视图后再调 `Save2` → 弹「保存文档失败」卡死 COM
+- **现象**：导出完所有 PNG 视图后调用 `doc.Save2(false)`，弹出模态框「保存文档失败。」导致后台程序无限等待。
+- **原因**：SolidWorks 的 `SaveAs`（包括导出图片）会改变文档内部的「当前文件路径」，导出 PNG 后文档的当前路径变成了最后那张 `.png`，此时 `Save2` 会尝试把零件另存为 `.png` 而失败。
+- **规避**：先切好默认打开视角（如等轴测）、执行 `SaveAs(outPart)` 保存 `.SLDPRT`（验证返回 `err=0`），**之后再导出视图 PNG，导完绝不再调用 `Save2`**。若只是想让屏幕上的窗口回到等轴测，只调 `ShowNamedView2` + `ViewZoomtofit2` 即可（不影响已保存文件）。
+
+### 坑 19：在草图内刚 `AddDimension` 的标签位置落在原点或被埋进实体里
+- **现象**：`AddDimension(tx,ty,0)` 传了草图坐标，但重开文件后发现标签 `GetPosition()` 在 `(0,0,0)`（埋进零件看不见）或悬空引线极长。
+- **规避**：先把零件 `SaveAs` 存盘成实体文件（文件支持状态下标注位置才能可靠持久化），然后读取 `ModelToSketchTransform.Inverse()` 把线段中点换算到模型三维坐标，沿草图平面内方向向外偏移约 28mm 后调 `IAnnotation.SetPosition(x,y,z)`（注意只沿草图平面内方向偏移，垂直草图方向会被 SolidWorks 拉回草图平面）。最后保存 `.SLDPRT` 再导出 PNG。

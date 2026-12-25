@@ -10,7 +10,7 @@ Default layout (customizable via --draft-root / --prod-root):
     成品/<task_label>/        (deliverables: .SLDPRT source + view PNGs)
 
 Usage:
-  python prepare_project.py --workspace "D:/sw作业" --task "P46 4-2" [--prod-views 3|4] [--id-name "26040517曾思远"] [--copy-image "path/to/ref.jpg"]
+  python prepare_project.py --workspace "D:/sw作业" --task "P46 4-2" [--prod-views 3|4] [--id-name "20230001张三"] [--copy-image "path/to/ref.jpg"]
 
 Prints a JSON summary to stdout so the calling AI can read exact paths.
 """

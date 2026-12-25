@@ -128,6 +128,37 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<skill路径>/scripts/run_s
    ```
    **你自己先用 read 工具查看这张对照图**，确认外形轮廓、孔槽位置无明显偏差，然后连同模型预览一起发给用户。
 
+### 4.4 自动显示精挑尺寸（默认开启）
+
+老师常要求“源文件打开时显示尺寸/特征”。本引擎在保存 `.SLDPRT` 前会**自动给草图补上精挑尺寸并设为打开时显示**，无需用户手动点菜单：
+
+- **默认自动挑**：第 1 个草图挑长边总长和窄边尺寸（若草图在 Front/Right 侧面、厚度线段在草图内，也会挑到厚度），第 2 个轮廓草图挑关键跨度，简单圆孔草图挑孔径（φ≤30）。不会调用拉伸特征的 `ShowFeatureDimensions`，所以**绝不会把拉伸起始偏移参数（如 21、45、6）带出来**。
+- **想指定标哪几个尺寸（更贴合图纸原标注，推荐）**：在 `plan.json` 顶层加 `dim_picks`。引擎会严格按你给的数值匹配草图线段/圆，**找不到完全匹配的几何就跳过、绝不乱标**：
+
+```json
+{
+  "show_dimensions": true,
+  "dim_picks": [
+    { "sketch": 0, "kind": "H", "value": 64, "tx": 0, "ty": -22 },
+    { "sketch": 0, "kind": "V", "value": 8 },
+    { "sketch": 1, "kind": "ARC", "value": 15 },
+    { "sketch": 2, "kind": "H", "value": 54 },
+    { "sketch": 3, "kind": "CIRC", "value": 8 }
+  ]
+}
+```
+
+  - `sketch`：第几个草图（从 0 开始，按 `ops` 里 `extrude`/`cut` 画草图的顺序数）。
+  - `kind`：`H`=水平线长度，`V`=竖直线长度，`CIRC`=圆直径，`ARC`（或 `R`）=圆弧半径。注意圆弧 `value` 填**半径**（R15 填 15），圆 `CIRC` 填**直径**（φ8 填 8）。
+  - `value`：期望值（mm），引擎在草图里找长度/直径/半径与该值相差 ≤0.6mm 的几何来标，数值 100% 真实可靠。
+  - 标签位置控制（可选，嫌标签挤或挡在零件上时使用）：推荐用模型三维坐标 `"mx","my","mz"`（单位 mm，放在零件外侧空档处，引擎通过 `IAnnotation.SetPosition` 精确摆放且重开保持）；也可用 `"tx","ty"` 指定相对线段中点/圆心的偏移（mm）。不填时自动放在该草图平面上向远离零件中心方向偏移约 28mm 处（引线短、不穿实体）。
+  - 不想显示尺寸时设 `"show_dimensions": false`。默认打开角度为等轴测（`*等轴测`），可用 `"open_view"` 改。
+- **安全保证**：加尺寸前后会核对体积和包围盒完全一致（加尺寸只加标注不改几何）；显示控制只对草图特征做，保存后关闭重开也能保持。
+
+### 4.5 给已有 `.SLDPRT` 补尺寸显示（不改原文件时）
+
+如果用户发来一个已经建好的 `.SLDPRT` 只想加尺寸显示，**绝不直接改原文件**：先复制到草稿目录再操作；若用户满意要求替换成品，先把原文件备份到草稿目录（如 `原文件备份_未加尺寸.SLDPRT`）再替换，并核对原文件哈希未误改备份。
+
 ## 5. 出错时的安全处理
 
 - **绝对不要强杀正在执行 COM 调用的进程**（`Stop-Process` 杀掉 SwBuilder.exe 会连带导致 SolidWorks 崩溃退出！）。如果程序超时，先检查是否有残留的 `SwBuilder.exe` 或 PowerShell 子进程在跑，先看 `sw_run_log.txt` 最后停在哪一步，用正常 COM 关闭文档而不是强杀。
@@ -142,5 +173,6 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "<skill路径>/scripts/run_s
 - `scripts/compare_views.py`：把原图与模型视图拼成并排对照图（放草稿目录供用户审阅）。
 - `scripts/run_sw.ps1`：自动定位 SolidWorks Interop DLL 和 csc.exe，编译并运行建模器。
 - `scripts/SwCore.cs` / `scripts/SwBuilder.cs`：C# 建模核心与 JSON 执行器（内嵌 JSON 解析器，无需安装任何第三方 NuGet 包）。
+- `scripts/ShowDimensions.cs`：自动精挑草图尺寸、标尺寸并设置默认打开时显示（不影响几何，自动过滤拉伸偏移杂参数）。
 - `assets/plan.example.json`：一个完整的 bracket 示例（底板 + 立板 + 通孔 + 盲槽 + 圆角轮廓）。
 - `references/plan-format.md`、`references/dimension-reading.md`、`references/pitfalls.md`：详细手册与踩坑实录。

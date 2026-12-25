@@ -2,7 +2,7 @@
 
 ![示例模型](assets/example-preview.png)
 
-把一张**纸上拍的机械零件图 / 手绘轴测图 / 课本习题图**发给 AI，让它在**你电脑里的 SolidWorks** 中自动把三维零件建出来，并输出 `.SLDPRT` 源文件和标准三视图截图。
+把一张**纸上拍的机械零件图 / 手绘轴测图 / 课本习题图**发给 AI，让它在**你电脑里的 SolidWorks** 中自动把三维零件建出来，并输出 `.SLDPRT` 源文件和标准三视图截图（源文件默认自动精挑几个关键尺寸并在打开时显示）。
 
 本技能是一个遵循 [Agent Skills 规范](https://agentskills.io) 的 `SKILL.md` 技能包，可在 **Claude Code、MiniMax Code、Codex 等支持 Agent Skills 的 AI 编程助手**中使用。
 

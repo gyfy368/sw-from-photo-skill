@@ -53,10 +53,11 @@ if (-not (Test-Path $csc)) { throw "找不到 csc.exe（.NET Framework 4.0 编�
 $exePath = Join-Path $DraftDir 'SwBuilder.exe'
 $coreSrc = Join-Path $scriptDir 'SwCore.cs'
 $builderSrc = Join-Path $scriptDir 'SwBuilder.cs'
+$dimSrc = Join-Path $scriptDir 'ShowDimensions.cs'
 
 $refs = @('/r:"' + $dllMain + '"', '/r:"' + $dllConst + '"')
 Write-Output "Compiling SwBuilder.exe into $DraftDir ..."
-& $csc /nologo /utf8output /target:exe /platform:x64 "/out:$exePath" "/r:$dllMain" "/r:$dllConst" $coreSrc $builderSrc
+& $csc /nologo /utf8output /target:exe /platform:x64 "/out:$exePath" "/r:$dllMain" "/r:$dllConst" $coreSrc $builderSrc $dimSrc
 if ($LASTEXITCODE -ne 0) {
     throw "编译失败 (exit=$LASTEXITCODE)。请检查上方编译器报错信息。"
 }

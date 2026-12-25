@@ -12,6 +12,8 @@ import json
 import os
 import sys
 
+_CURRENT_PLAN_PATH = None
+
 
 def check_plan(plan_path):
     errors = []
@@ -115,6 +117,28 @@ def check_plan(plan_path):
             else:
                 errors.append(f"{prefix}：未知 shape '{sk}'（支持 rect / circle / polygon）。")
 
+    # Optional dimension display fields
+    if "show_dimensions" in plan and not isinstance(plan["show_dimensions"], bool):
+        errors.append("show_dimensions 应为 true 或 false（布尔值）。")
+    dp = plan.get("dim_picks")
+    if dp is not None:
+        if not isinstance(dp, list):
+            errors.append("dim_picks 必须是数组（或省略让其自动挑选）。")
+        else:
+            for di, d in enumerate(dp):
+                tag = f"dim_picks[{di}]"
+                if not isinstance(d, dict):
+                    errors.append(f"{tag} 必须是对象，如 {{\"sketch\":0,\"kind\":\"H\",\"value\":64}}")
+                    continue
+                sk_i = d.get("sketch", 0)
+                if not isinstance(sk_i, int) or sk_i < 0:
+                    errors.append(f"{tag}.sketch 应为非负整数（草图序号，第1个草图为0）。")
+                k = str(d.get("kind", "H")).upper()
+                if k not in ("H", "V", "CIRC", "ARC", "R"):
+                    errors.append(f"{tag}.kind 应为 H（水平线长）/ V（竖直线长）/ CIRC（圆直径）/ ARC 或 R（圆弧半径）。")
+                if "value" in d and (not isinstance(d["value"], (int, float)) or d["value"] <= 0):
+                    errors.append(f"{tag}.value 应为正数（单位 mm）。")
+
     if not has_extrude:
         errors.append("整个计划中没有任何 extrude（凸台拉伸），零件会是空的！")
 
@@ -145,12 +169,14 @@ def check_output(plan):
             warnings.append(f"视图图片 {p} 体积很小（{os.path.getsize(p)} 字节），建议打开确认画面非空白。")
 
     # Check SW run log for NULL extrusions / FATAL errors
+    plan_dir = os.path.dirname(os.path.abspath(_CURRENT_PLAN_PATH)) if _CURRENT_PLAN_PATH else ""
     log_candidates = [
+        (os.path.join(plan_dir, "sw_run_log.txt") if plan_dir else ""),
         os.path.join(os.path.dirname(out_part), "sw_run_log.txt"),
         os.path.join(export_dir, "sw_run_log.txt"),
     ]
     for lp in log_candidates:
-        if os.path.exists(lp):
+        if lp and os.path.exists(lp):
             txt = open(lp, "r", encoding="utf-8", errors="ignore").read()
             if "FATAL:" in txt or "Extrude" in txt and "-> NULL" in txt:
                 errors.append(f"建模日志 {lp} 中记录了失败或 NULL 特征，请查看日志详情。")
@@ -166,6 +192,8 @@ def main():
     ap.add_argument("--check-output", action="store_true")
     args = ap.parse_args()
 
+    global _CURRENT_PLAN_PATH
+    _CURRENT_PLAN_PATH = args.plan
     plan, errs, warns = check_plan(args.plan)
     if args.check_output and plan is not None:
         oe, ow = check_output(plan)
