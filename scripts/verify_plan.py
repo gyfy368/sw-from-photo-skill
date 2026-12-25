@@ -138,6 +138,9 @@ def check_plan(plan_path):
                     errors.append(f"{tag}.kind 应为 H（水平线长）/ V（竖直线长）/ CIRC（圆直径）/ ARC 或 R（圆弧半径）。")
                 if "value" in d and (not isinstance(d["value"], (int, float)) or d["value"] <= 0):
                     errors.append(f"{tag}.value 应为正数（单位 mm）。")
+                for ck in ("cu", "cv", "tx", "ty"):
+                    if ck in d and not isinstance(d[ck], (int, float)):
+                        errors.append(f"{tag}.{ck} 应为数值（单位 mm）。")
 
     if not has_extrude:
         errors.append("整个计划中没有任何 extrude（凸台拉伸），零件会是空的！")

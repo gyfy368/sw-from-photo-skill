@@ -14,7 +14,7 @@ public static class DimShower {
     public static void ResetInfos() {}
     public static void NoteSketchInfo(string plane, double a, double b) {}
 
-    class Pick { public int sketchIdx; public string kind; public double valueMM; public bool hasValue; public double dtxMM, dtyMM; public bool hasOffset; }
+    class Pick { public int sketchIdx; public string kind; public double valueMM; public bool hasValue; public double dtxMM, dtyMM; public bool hasOffset; public double cuMM = double.NaN, cvMM = double.NaN; }
 
     public static void Apply(Dictionary<string, object> plan) {
         bool enabled = true;
@@ -117,9 +117,7 @@ public static class DimShower {
                             bool wantCirc = (p.kind == "CIRC");
                             double wantR = wantCirc ? p.valueMM / 2.0 : p.valueMM;
                             if (p.hasValue && Math.Abs(rMM - wantR) > 0.6) continue;
-                            target = seg;
                             double ccx = 0, ccy = 0;
-                            // Simple relative offset for circles: place near segment's radius point
                             ISketchArc arc = (ISketchArc)seg;
                             try {
                                 object cp = arc.GetCenterPoint2();
@@ -127,6 +125,9 @@ public static class DimShower {
                                 ccx = Convert.ToDouble(t.InvokeMember("X", System.Reflection.BindingFlags.GetProperty, null, cp, null));
                                 ccy = Convert.ToDouble(t.InvokeMember("Y", System.Reflection.BindingFlags.GetProperty, null, cp, null));
                             } catch {}
+                            if (!double.IsNaN(p.cuMM) && Math.Abs(ccx * 1000 - p.cuMM) > 1.5) continue;
+                            if (!double.IsNaN(p.cvMM) && Math.Abs(ccy * 1000 - p.cvMM) > 1.5) continue;
+                            target = seg;
                             if (p.hasOffset) { tx = ccx + p.dtxMM * 0.001; ty = ccy + p.dtyMM * 0.001; }
                             else { double off = (rMM * 1.45) * 0.001; tx = ccx - off; ty = ccy + off * 0.7; }
                             break;
@@ -224,7 +225,7 @@ public static class DimShower {
                 if (d == null) continue;
                 string kind = MiniJson.S(d, "kind", "H").ToUpper();
                 if (kind == "R") kind = "ARC";
-                result.Add(new Pick {
+                var p = new Pick {
                     sketchIdx = (int)MiniJson.N(d, "sketch", 0),
                     kind = kind,
                     valueMM = MiniJson.N(d, "value", -1),
@@ -232,7 +233,10 @@ public static class DimShower {
                     dtxMM = MiniJson.N(d, "tx", 0),
                     dtyMM = MiniJson.N(d, "ty", 0),
                     hasOffset = d.ContainsKey("tx") || d.ContainsKey("ty")
-                });
+                };
+                if (d.ContainsKey("cu")) p.cuMM = MiniJson.N(d, "cu", 0);
+                if (d.ContainsKey("cv")) p.cvMM = MiniJson.N(d, "cv", 0);
+                result.Add(p);
             }
             return result;
         }
